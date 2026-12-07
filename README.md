@@ -124,7 +124,7 @@ Start.exe /box:<box> /silent cmd.exe /c "powershell -NoProfile -File com_save.ps
 
 本仓库只处理**文件、进程、应用调用**层面。它不知道文件内容是什么格式，
 也不知道读它的是什么应用。文档格式的读写属于另一层，见
-[`office-doc-automation`](<LINK>)。
+[`office-doc-automation`](../office-doc-automation/)。
 
 两者正交配合：
 
@@ -135,6 +135,9 @@ resolve_workcopy.py  →  真实路径
         ↓
 仅当需要应用原生语义时才起 COM
 ```
+
+盒内的应用可能同时装了 Microsoft Office 和 WPS，两者的 ProgID 不同，而宿主
+通常只注册了前者。识别与选择属于另一层，不在本仓库判断。
 
 ## 已知限制
 
