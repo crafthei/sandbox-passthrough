@@ -146,3 +146,9 @@ resolve_workcopy.py  →  真实路径
 - Windows 专用（Sandboxie 本身如此）。
 - `run_in_box.py` 无法直接调用 MCP——MCP 在 agent 宿主侧，脚本只能判定
   该用哪条路并报告，实际调用由调用方完成。
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
+
+Copyright 2026 The sandbox-passthrough Authors.
