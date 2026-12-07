@@ -1,6 +1,6 @@
 ---
 name: sandbox-passthrough
-description: 与 Sandboxie 沙盒内的应用互操作：宿主直读覆盖层、经 Sandboxie MCP 或 Start.exe 在盒内执行命令、盒内 COM 与无界面保存、跨盒文件与端口。Use when a program inside a Sandboxie box must be driven without its GUI, when sandboxed files must be read or written from the host, when a COM ProgID is only registered inside the box, or when sandbox changes appear not to take effect.
+description: 在 Sandboxie 沙盒内自动化完成练习题目所需的互操作能力：宿主直读覆盖层、经 Sandboxie MCP 或 Start.exe 在盒内执行命令、盒内 COM 与无界面保存、跨盒文件与端口。Use when a docx/xlsx/pptx exercise inside a Sandboxie box has to be completed without driving the GUI, when sandboxed files must be read or written from the host, when a COM ProgID is only registered inside the box, or when sandbox changes appear not to take effect.
 ---
 
 # Sandboxie 应用互操作
@@ -8,6 +8,10 @@ description: 与 Sandboxie 沙盒内的应用互操作：宿主直读覆盖层�
 ## 一句话
 
 **让盒内的应用干活，但不要它的界面。**
+
+主要场景是沙盒内的练习题目自动化：题目和软件都在盒里，脚本在宿主。文档
+格式的具体读写属于另一层，见 [`office-doc-automation`](../office-doc-automation/)。
+本仓库只管把文件、命令和应用调用送进盒内。
 
 三种手段，按成本从低到高：
 
