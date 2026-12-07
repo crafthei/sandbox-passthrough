@@ -1,52 +1,71 @@
 ---
 name: sandbox-passthrough
-description: 在 Sandboxie 沙盒中高效读写文件与注入进程：把覆盖层当普通目录直接操作、三段式路径判定、Start.exe 注入与时序、沙盒内 COM。Use when working with files inside a Sandboxie box from the host, when a sandboxed app's data must be read or written without driving its GUI, when a COM ProgID is only registered inside the box, or when sandbox file changes appear not to take effect.
+description: 与 Sandboxie 沙盒内的应用互操作：宿主直读覆盖层、经 Sandboxie MCP 或 Start.exe 在盒内执行命令、盒内 COM 与无界面保存、跨盒文件与端口。Use when a program inside a Sandboxie box must be driven without its GUI, when sandboxed files must be read or written from the host, when a COM ProgID is only registered inside the box, or when sandbox changes appear not to take effect.
 ---
 
-# Sandboxie 穿透与内联操作
+# Sandboxie 应用互操作
 
-## 一句话路径
+## 一句话
 
-```
-穿透优先：宿主直接读写覆盖层
-     ↓ 不适用时
-注入兜底：Start.exe 在沙盒内执行
-```
+**让盒内的应用干活，但不要它的界面。**
 
-两条路解决的是同一个问题：**如何在不操作 GUI 的前提下，让沙盒内的文件
-变成你想要的样子**。穿透更快也更好验证，所以是默认；注入覆盖穿透做不到的
-四类情形。
+三种手段，按成本从低到高：
+
+| 手段 | 何时用 | 成本 |
+|---|---|---|
+| 穿透：宿主直读覆盖层 | 只动文件 | 最低，无进程 |
+| 通道：MCP `box_run` 或 `Start.exe` | 必须盒内执行 | 中，一次进程 |
+| 原生：盒内 COM | 要应用语义（保存、重算） | 最高，起应用 |
+
+绝大多数任务停在第一或第二层。第三层只在前两层做不到时用。
 
 ## 先做判断
 
-按顺序回答四个问题：
+按顺序回答五个问题：
 
-1. **文件在哪个位置？** 沙盒内应用看到的是虚拟路径，实际可能在覆盖层或
-   宿主原路径。用 `scripts/resolve_workcopy.py` 判定，它会打印命中来源。
-2. **有进程持有它吗？** 沙盒内应用可能正打开着该文件。有就先关掉，否则
-   宿主写入会得到共享冲突，错误信息看起来像权限问题。
-3. **消费者读磁盘还是读应用内存？** 读磁盘就能穿透；读应用内存必须先让
-   沙盒内应用保存。
-4. **需要沙盒内的 COM 或端口吗？** 需要就走注入，见
-   `references/sandboxie-bridge.md`。
+1. **只需改文件，还是要应用参与？** 只改文件 → 穿透，结束。
+2. **文件在哪？** 盒内应用看到的虚拟路径，实际可能在覆盖层或宿主原路径。
+   用 `scripts/resolve_workcopy.py` 判定，它会打印命中来源。
+3. **有进程持有它吗？** 有就先关掉，否则宿主写入得到共享冲突。
+4. **要盒内执行吗？** 是 → 先看 Sandboxie MCP 可用否，不可用再退 `Start.exe`。
+5. **需要应用语义吗？** 需要 → 盒内 COM，注意 ProgID 可能只在盒内注册。
 
-## 穿透：默认路径
+## 穿透：只动文件时
 
 ```bash
 python scripts/resolve_workcopy.py "D:\work\data\report.xlsx"
 # 命中覆盖层: C:\Sandbox\<user>\<box>\drive\D\work\data\report.xlsx
 ```
 
-拿到真实路径后，用普通文件 API 读写即可。没有桥接、没有注入、没有跨进程
-传参——覆盖层就是普通 NTFS 目录。
+拿到真实路径后用普通文件 API 读写。覆盖层是普通 NTFS 目录，不是虚拟磁盘。
 
-**必须看命中来源。** 改错副本是这类任务最贵的错误：文件改对了，下游读的是
-另一份，症状表现为"改动没生效"，很容易误判成写入失败。
+**必须看命中来源。** 改错副本的症状是"改动没生效"，与写入失败无法区分。
 
-细节见 `references/passthrough-mode.md`：路径判定规则、覆盖层生命周期、
-四类必须退回注入的情形。
+细节见 `references/passthrough-mode.md`。
 
-## 注入：兜底路径
+## 通道：必须盒内执行时
+
+### 首选 Sandboxie MCP
+
+如果会话里挂了 `sandboxie` MCP 服务，用 `box_run`：
+
+```
+box_run(box=<box>, command="<单行命令>", reason="<一句话说明>")
+```
+
+优点：
+
+- **无需自建轮询机制**，工具返回即结果
+- 命令原样呈现给用户确认，不会静默执行
+- 与 `box_processes`、`trace_query` 等工具联动，排查有据
+
+限制：
+
+- 必须是**单行命令**，含换行的会被拒（用户需要能一眼读完）
+- 需要先 `pair` 授权
+- 未装 MCP 时不可用
+
+### 降级：Start.exe 批处理注入
 
 ```bash
 python scripts/sbx_exec.py --box <box> --outdir <PROBE_DIR> -- dir "<PATH>"
@@ -54,38 +73,66 @@ python scripts/sbx_exec.py --box <box> --outdir <PROBE_DIR> -- dir "<PATH>"
 
 写批处理到覆盖层 → `Start.exe` 拉起 → 轮询完成标记读回输出。
 
-用于四类穿透做不到的情形：消费者读应用内存、ProgID 只在沙盒注册表、
-覆盖层带删除标记、需要沙盒内端口。
+这条路的四个坑都封装在脚本里：Git Bash 改写 `/box` 参数、宿主写入后盒内
+1–3 秒可见性延迟、盒内 stdout 不回传、`/wait` 在部分控制台应用上挂起。
 
-细节见 `references/sandboxie-bridge.md`：时序、COM 保存模式、网络共享、
-故障对照表。
+细节见 `references/sandboxie-bridge.md`。
+
+## 原生：需要应用语义时
+
+盒内应用的 ProgID 宿主通常**看不到**（注册在 `RegHive` 覆盖里）。宿主
+`Dispatch` 报"无效的类字符串"，这不是权限问题，是注册位置问题。
+
+```powershell
+# 必须在盒内执行
+$app = New-Object -ComObject <ProgId>
+$doc = $app.Documents.Open($Path)
+$doc.Saved = $false      # 强制 dirty，否则 Save() 可能是空操作
+$doc.Save()
+$doc.Close()
+```
+
+`scripts/com_save.ps1` 是通用封装，ProgId 由参数传入。
+
+## 与 Sandboxie MCP 的分工
+
+MCP 覆盖的是**沙盒管理**，本仓库覆盖的是**盒内应用操作**。两者互补：
+
+| 任务 | 用谁 |
+|---|---|
+| 看有哪些盒、盒内跑什么 | MCP `box_list` / `box_processes` |
+| 盒内执行一条命令 | MCP `box_run`（优先）或 `sbx_exec.py` |
+| 读盒内文件 | 本仓库 `resolve_workcopy.py` |
+| 查某个操作被拦在哪 | MCP `trace_query` |
+| 改盒配置 | MCP `box_apply_changes` |
+| 沙盒报错诊断 | MCP `kb_match` / `log_query` |
+
+**排查顺序**：先用 MCP 看状态和 trace，再动手。很多"操作失败"其实是策略
+拦截，`trace_query` 一眼就能看出来，不必猜。
 
 ## 硬规则
 
-1. **不要因为宿主原路径不存在就判断文件不存在。** 沙盒内新建的内容只在
-   覆盖层里。
-2. **宿主刚写入的文件，沙盒内 1–3 秒后才可见。** 首次失败不要立刻判定
-   不支持。
-3. **Git Bash 会改写 `/box:` 参数。** 调 `Start.exe` 必须关掉 MSYS 路径
-   转换。
-4. **沙盒内的 stdout 不回传。** 必须重定向到覆盖层文件再读。
-5. **ProgID 只在沙盒注册表时，宿主 `Dispatch` 报"无效的类字符串"。**
-   这不是权限问题，是注册位置问题，只能注入。
-6. **覆盖层不是持久存储。** 箱终止、清空、快照恢复都可能丢弃内容，
-   重要产物及时复制到宿主。
+1. **不要因为宿主原路径不存在就判断文件不存在。** 盒内新建的内容只在覆盖层。
+2. **宿主刚写入的文件，盒内 1–3 秒后才可见。** 首次失败不要立刻判定不支持。
+3. **Git Bash 会改写 `/box:` 参数。** 调 `Start.exe` 必须关掉 MSYS 路径转换。
+4. **盒内 stdout 不回传。** 必须重定向到覆盖层文件再读。
+5. **ProgID 只在盒内注册时，宿主 `Dispatch` 报"无效的类字符串"。** 只能注入。
+6. **覆盖层不是持久存储。** 箱终止、清空、快照恢复都可能丢弃内容。
 7. **文件被占用时不要重试写入。** 应用会一直持有句柄，重试只会把共享冲突
    变成数据损坏风险。
-8. 破坏性操作前确认：路径变量非空、不含通配符、`Test-Path` 为真。
+8. **优先用 MCP 的只读工具排查，再动手改。** `trace_query` 与 `log_query`
+   能省掉大量猜测。
+9. 破坏性操作前确认：路径变量非空、不含通配符、`Test-Path` 为真。
 
 ## 资源
 
 | 文件 | 用途 | 读取时机 |
 |---|---|---|
 | `references/passthrough-mode.md` | 覆盖层直连、路径判定、生命周期、退回条件 | 每次任务开始 |
-| `references/sandboxie-bridge.md` | 注入、时序、沙盒内 COM、网络、故障对照 | 穿透失效时 |
+| `references/sandboxie-bridge.md` | 注入、时序、盒内 COM、网络、故障对照 | 穿透失效时 |
 | `scripts/resolve_workcopy.py` | 三段式路径判定 | 定位文件 |
-| `scripts/sbx_exec.py` | 宿主向沙盒注入命令并回传输出 | 需要沙盒内执行时 |
-| `scripts/com_save.ps1` | 沙盒内无界面强制保存 | 需要应用原生语义时 |
+| `scripts/sbx_exec.py` | 宿主向盒内注入命令并回传输出 | 无 MCP 时 |
+| `scripts/com_save.ps1` | 盒内无界面强制保存 | 需要应用原生语义时 |
 
 ## 快速命令
 
@@ -93,9 +140,7 @@ python scripts/sbx_exec.py --box <box> --outdir <PROBE_DIR> -- dir "<PATH>"
 # 1. 定位真实路径
 python scripts/resolve_workcopy.py "D:\work\data\report.xlsx"
 
-# 2. 需要沙盒内执行时
+# 2. 有 MCP 时：直接 box_run（见上）
+# 3. 无 MCP 时：注入
 python scripts/sbx_exec.py --box <box> --outdir <PROBE_DIR> -- dir "<PATH>"
-
-# 3. 沙盒内强制保存（ProgId 按需替换）
-#    Start.exe /box:<box> /silent cmd.exe /c "powershell -File com_save.ps1 -Path <PATH> -ProgId <ProgId>"
 ```
