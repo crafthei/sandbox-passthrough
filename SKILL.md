@@ -1,6 +1,6 @@
 ---
 name: sandbox-passthrough
-description: 在 Sandboxie 沙盒内自动化完成练习题目所需的互操作能力：宿主直读覆盖层、经 Sandboxie MCP 或 Start.exe 在盒内执行命令、盒内 COM 与无界面保存、跨盒文件与端口。Use when a docx/xlsx/pptx exercise inside a Sandboxie box has to be completed without driving the GUI, when sandboxed files must be read or written from the host, when a COM ProgID is only registered inside the box, or when sandbox changes appear not to take effect.
+description: 在 Sandboxie 沙盒内自动化完成 Office 训练题（exercise）所需的互操作能力：宿主直读覆盖层、经 Sandboxie MCP 或 Start.exe 在盒内执行命令、盒内 COM 与无界面保存、跨盒文件与端口。面向反复练手用的训练题，不用于有监考、成绩认定或资格效力的测评。Use when a training exercise inside a Sandboxie box has to be completed without driving the GUI, when sandboxed files must be read or written from the host, when a COM ProgID is only registered inside the box, or when sandbox changes appear not to take effect.
 ---
 
 # Sandboxie 应用互操作
@@ -9,9 +9,12 @@ description: 在 Sandboxie 沙盒内自动化完成练习题目所需的互操�
 
 **让盒内的应用干活，但不要它的界面。**
 
-主要场景是沙盒内的练习题目自动化：题目和软件都在盒里，脚本在宿主。文档
-格式的具体读写属于另一层，见 [`office-doc-automation`](../office-doc-automation/)。
+主要场景是沙盒内的 Office 训练题自动化：题目和软件都在盒里，脚本在宿主。
+文档格式的具体读写属于另一层，见 [`office-doc-automation`](../office-doc-automation/)。
 本仓库只管把文件、命令和应用调用送进盒内。
+
+面向**训练题**——为了掌握操作而反复练的题，省掉的是同一套机械操作再手打一遍。
+若这道题的结果会被用来认定能力（成绩、证书、录用、监考下的考核），不要用。
 
 三种手段，按成本从低到高：
 
